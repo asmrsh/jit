@@ -1,0 +1,14 @@
+[package]
+name = "jit"
+version = "0.1.0"
+kind = "lib"
+arch = ["x86_64"]
+os = ["linux"]
+abi = "sysv"
+assembler = "gas"
+symbol_prefix = "jit_"
+license = "MIT"
+repository = "https://github.com/asmrsh/jit"
+description = "Minimal runtime x86_64 machine-code emitter & W^X executable buffer library in pure GAS assembly (zero libc)"
+
+[dependencies]

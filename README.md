@@ -18,3 +18,7 @@ as -I include tests/test_jit.s -o build/test_jit.o
 ld -nostdlib -static build/test_jit.o build/libjit.a -o build/test_jit
 ./build/test_jit
 ```
+
+## Documentation
+
+[Project documentation](https://asmrsh.github.io/jit/) is generated from the package manifest and assembly source. Run `asmr docs` to open the same reference locally.

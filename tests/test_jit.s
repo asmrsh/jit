@@ -3,16 +3,13 @@
 #   2) f2(a, b) = (a >= b ? a : b)   (conditional branch + jit_patch_rel32)
 # Finalizes each to RX (W^X), invokes via SysV ABI, verifies results, and destroys.
 
+.include "gas-macros/text.inc"
 .include "jit.inc"
 
 .section .rodata
-msg_ok:
-    .ascii "✓ jit test passed: emitted & executed arithmetic f1(a,b)=(a+b)*3 and branching f2(a,b)=max(a,b) under W^X\n"
-.equ msg_ok_len, . - msg_ok
+gas_ascii_len msg_ok, "✓ jit test passed: emitted & executed arithmetic f1(a,b)=(a+b)*3 and branching f2(a,b)=max(a,b) under W^X\n"
 
-msg_fail:
-    .ascii "✗ jit test FAILED\n"
-.equ msg_fail_len, . - msg_fail
+gas_ascii_len msg_fail, "✗ jit test FAILED\n"
 
 .section .text
 .globl _start

@@ -9,11 +9,10 @@
 
 .include "gas-macros/equ.inc"
 .include "gas-macros/elf.inc"
+.include "gas-macros/mmap.inc"
 
-gas_enum JIT_SYS_, 9, MMAP, MPROTECT, MUNMAP
-.equ JIT_PROT_RW,       3        # PROT_READ | PROT_WRITE
+gas_enum JIT_SYS_, 10, MPROTECT, MUNMAP
 .equ JIT_PROT_RX,       5        # PROT_READ | PROT_EXEC
-.equ JIT_MAP_PRIV_ANON, 0x22     # MAP_PRIVATE | MAP_ANONYMOUS
 .equ JIT_HDR_SIZE,      64
 
 # ============================================================================
@@ -32,14 +31,7 @@ jit_create:
     addq  $4095, %rbx
     andq  $-4096, %rbx
 
-    movq  $JIT_SYS_MMAP, %rax
-    xorq  %rdi, %rdi
-    movq  %rbx, %rsi
-    movq  $JIT_PROT_RW, %rdx
-    movq  $JIT_MAP_PRIV_ANON, %r10
-    movq  $-1, %r8
-    xorq  %r9, %r9
-    syscall
+    gas_mmap_rw %rbx
     cmpq  $-4095, %rax
     jae   .Ljc_fail
 

@@ -8,6 +8,7 @@
 #   +24 : mmap_size  (total page-aligned mmap length)
 
 .include "gas-macros/equ.inc"
+.include "gas-macros/elf.inc"
 
 gas_enum JIT_SYS_, 9, MMAP, MPROTECT, MUNMAP
 .equ JIT_PROT_RW,       3        # PROT_READ | PROT_WRITE
@@ -15,11 +16,10 @@ gas_enum JIT_SYS_, 9, MMAP, MPROTECT, MUNMAP
 .equ JIT_MAP_PRIV_ANON, 0x22     # MAP_PRIVATE | MAP_ANONYMOUS
 .equ JIT_HDR_SIZE,      64
 
-.section .text
-
 # ============================================================================
 # jit_create(rdi=min_cap) -> rax = JitBuf* (or 0 on error)
 # ============================================================================
+.gas_comdat jit_create
 .globl jit_create
 jit_create:
     pushq %rbx
@@ -61,6 +61,7 @@ jit_create:
 # jit_finalize(rdi=buf) -> rax = fn_ptr (or 0 on mprotect error)
 # Switches page permissions RW -> RX (strict W^X) and returns code_base.
 # ============================================================================
+.gas_comdat jit_finalize
 .globl jit_finalize
 jit_finalize:
     pushq %r12
@@ -82,6 +83,7 @@ jit_finalize:
 # ============================================================================
 # jit_destroy(rdi=buf) -> rax = 0 on success
 # ============================================================================
+.gas_comdat jit_destroy
 .globl jit_destroy
 jit_destroy:
     testq %rdi, %rdi
@@ -97,6 +99,7 @@ jit_destroy:
 # ============================================================================
 # jit_pos(rdi=buf) -> rax = current byte offset
 # ============================================================================
+.gas_comdat jit_pos
 .globl jit_pos
 jit_pos:
     movq  8(%rdi), %rax
@@ -105,6 +108,7 @@ jit_pos:
 # ============================================================================
 # Low-level emitters: jit_emit_u8, jit_emit_u32, jit_emit_u64, jit_emit_bytes
 # ============================================================================
+.text
 .globl jit_emit_u8
 jit_emit_u8:
     movq  8(%rdi), %rcx
@@ -141,12 +145,13 @@ jit_emit_u64:
     xorq  %rax, %rax
     ret
 
+.gas_comdat jit_emit_bytes
 .globl jit_emit_bytes
 jit_emit_bytes:
     movq  8(%rdi), %rcx
     leaq  (%rcx,%rdx,1), %rax
     cmpq  16(%rdi), %rax
-    ja    .Lje_ovf
+    ja    .Ljeb_overflow
     movq  0(%rdi), %r8
     addq  %rcx, %r8
     movq  %rax, 8(%rdi)
@@ -162,6 +167,11 @@ jit_emit_bytes:
     xorq  %rax, %rax
     ret
 
+.Ljeb_overflow:
+    movq  $-1, %rax
+    ret
+
+.text
 .Lje_ovf:
     movq  $-1, %rax
     ret
@@ -169,14 +179,14 @@ jit_emit_bytes:
 # ============================================================================
 # High-level x86_64 instruction emitters
 # ============================================================================
-# Internal helper: jit_emit3(rdi=buf, rsi=b0, rdx=b1, rcx=b2)
-jit_emit3:
+# Emit REX.W followed by rdx and rcx low bytes: jit_emit_rex3(rdi=buf, rdx=b1, rcx=b2).
+jit_emit_rex3:
     movq  8(%rdi), %r8
     leaq  3(%r8), %rax
     cmpq  16(%rdi), %rax
     ja    .Lje_ovf
     movq  0(%rdi), %r9
-    movb  %sil, 0(%r9,%r8,1)
+    movb  $0x48, 0(%r9,%r8,1)
     movb  %dl, 1(%r9,%r8,1)
     movb  %cl, 2(%r9,%r8,1)
     movq  %rax, 8(%rdi)
@@ -185,17 +195,15 @@ jit_emit3:
 
 .globl jit_mov_rax_rdi
 jit_mov_rax_rdi:
-    movq  $0x48, %rsi
     movq  $0x89, %rdx
     movq  $0xf8, %rcx
-    jmp   jit_emit3
+    jmp   jit_emit_rex3
 
 .globl jit_mov_rax_rsi
 jit_mov_rax_rsi:
-    movq  $0x48, %rsi
     movq  $0x89, %rdx
     movq  $0xf0, %rcx
-    jmp   jit_emit3
+    jmp   jit_emit_rex3
 
 .globl jit_mov_rax_imm64
 jit_mov_rax_imm64:
@@ -217,26 +225,23 @@ jit_mov_rax_imm64:
 
 .globl jit_add_rax_rsi
 jit_add_rax_rsi:
-    movq  $0x48, %rsi
     movq  $0x01, %rdx
     movq  $0xf0, %rcx
-    jmp   jit_emit3
+    jmp   jit_emit_rex3
 
 .globl jit_sub_rax_rsi
 jit_sub_rax_rsi:
-    movq  $0x48, %rsi
     movq  $0x29, %rdx
     movq  $0xf0, %rcx
-    jmp   jit_emit3
+    jmp   jit_emit_rex3
 
 .globl jit_imul_rax_rsi
 jit_imul_rax_rsi:
     pushq %r12
     movq  %rdi, %r12
-    movq  $0x48, %rsi
     movq  $0x0f, %rdx
     movq  $0xaf, %rcx
-    call  jit_emit3
+    call  jit_emit_rex3
     movq  %r12, %rdi
     movq  $0xc6, %rsi
     call  jit_emit_u8
@@ -249,10 +254,9 @@ jit_imul_rax_imm32:
     pushq %r13
     movq  %rdi, %r12
     movq  %rsi, %r13
-    movq  $0x48, %rsi
     movq  $0x69, %rdx
     movq  $0xc0, %rcx
-    call  jit_emit3
+    call  jit_emit_rex3
     movq  %r12, %rdi
     movq  %r13, %rsi
     call  jit_emit_u32
@@ -262,10 +266,9 @@ jit_imul_rax_imm32:
 
 .globl jit_cmp_rdi_rsi
 jit_cmp_rdi_rsi:
-    movq  $0x48, %rsi
     movq  $0x39, %rdx
     movq  $0xf7, %rcx
-    jmp   jit_emit3
+    jmp   jit_emit_rex3
 
 # jit_jmp_rel32(rdi=buf) -> rax = patch_offset of rel32 placeholder (or -1)
 .globl jit_jmp_rel32
@@ -284,14 +287,13 @@ jit_jmp_rel32:
     testq %rax, %rax
     js    .Ljj_err
     movq  %r13, %rax
+.Ljj_done:
     popq  %r13
     popq  %r12
     ret
 .Ljj_err:
     movq  $-1, %rax
-    popq  %r13
-    popq  %r12
-    ret
+    jmp   .Ljj_done
 
 # jit_jcc_rel32(rdi=buf, rsi=cc) -> rax = patch_offset of rel32 placeholder (or -1)
 .globl jit_jcc_rel32
@@ -318,16 +320,14 @@ jit_jcc_rel32:
     testq %rax, %rax
     js    .Ljcc_err
     movq  %r13, %rax
+.Ljcc_done:
     popq  %r14
     popq  %r13
     popq  %r12
     ret
 .Ljcc_err:
     movq  $-1, %rax
-    popq  %r14
-    popq  %r13
-    popq  %r12
-    ret
+    jmp   .Ljcc_done
 
 # jit_patch_rel32(rdi=buf, rsi=patch_off, rdx=target_off) -> rax = 0 ok
 .globl jit_patch_rel32
@@ -348,6 +348,7 @@ jit_ret:
     jmp   jit_emit_u8
 
 # jit_call2(rdi=fn_ptr, rsi=arg1, rdx=arg2) -> rax
+.gas_comdat jit_call2
 .globl jit_call2
 jit_call2:
     movq  %rdi, %rax

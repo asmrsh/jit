@@ -14,7 +14,7 @@ Minimal runtime x86_64 machine-code emitter library for Linux in **100% pure GAS
 
 ```sh
 asmr build
-as -I include tests/test_jit.s -o build/test_jit.o
+as -I include -I .asmr/include tests/test_jit.s -o build/test_jit.o
 ld -nostdlib -static build/test_jit.o build/libjit.a -o build/test_jit
 ./build/test_jit
 ```

@@ -18,7 +18,7 @@ jobs:
       - name: Build & Test
         run: |
           asmr build
-          as -I include tests/test_jit.s -o build/test_jit.o
+          as -I include -I .asmr/include tests/test_jit.s -o build/test_jit.o
           ld -nostdlib -static build/test_jit.o build/libjit.a -o build/test_jit
           ./build/test_jit
       - name: Safety & Style Check

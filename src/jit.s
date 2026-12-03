@@ -7,9 +7,9 @@
 #   +16 : cap        (mmap_size - 64)
 #   +24 : mmap_size  (total page-aligned mmap length)
 
-.equ JIT_SYS_MMAP,      9
-.equ JIT_SYS_MPROTECT,  10
-.equ JIT_SYS_MUNMAP,    11
+.include "gas-macros/equ.inc"
+
+gas_enum JIT_SYS_, 9, MMAP, MPROTECT, MUNMAP
 .equ JIT_PROT_RW,       3        # PROT_READ | PROT_WRITE
 .equ JIT_PROT_RX,       5        # PROT_READ | PROT_EXEC
 .equ JIT_MAP_PRIV_ANON, 0x22     # MAP_PRIVATE | MAP_ANONYMOUS

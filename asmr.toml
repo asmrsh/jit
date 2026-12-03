@@ -12,3 +12,4 @@ repository = "https://github.com/asmrsh/jit"
 description = "Minimal runtime x86_64 machine-code emitter & W^X executable buffer library in pure GAS assembly (zero libc)"
 
 [dependencies]
+gas-macros = "^0.1.2"

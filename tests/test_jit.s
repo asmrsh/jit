@@ -11,9 +11,41 @@ gas_ascii_len msg_ok, "✓ jit test passed: emitted & executed arithmetic f1(a,b
 
 gas_ascii_len msg_fail, "✗ jit test FAILED\n"
 
+.section .data
+.balign 8
+full_buffer:
+    .quad canary, 0, 0, 0
+canary:
+    .quad 0x12345678
+
 .section .text
 .globl _start
 _start:
+    # A buffer with zero capacity rejects writes and out-of-range patches.
+    .irp emit, jit_emit_u8, jit_emit_u32, jit_emit_u64, jit_add_rax_rsi, jit_patch_rel32
+        leaq  full_buffer(%rip), %rdi
+        xorq  %rsi, %rsi
+        xorq  %rdx, %rdx
+        call  \emit
+        cmpq  $-1, %rax
+        jne   .Lfail
+    .endr
+    cmpq  $0, full_buffer+8(%rip)
+    jne   .Lfail
+    cmpq  $0x12345678, canary(%rip)
+    jne   .Lfail
+
+    # The branch prefix fits, but its displacement does not.
+    movq  $1, full_buffer+16(%rip)
+    leaq  full_buffer(%rip), %rdi
+    call  jit_jmp_rel32
+    cmpq  $-1, %rax
+    jne   .Lfail
+    cmpq  $1, full_buffer+8(%rip)
+    jne   .Lfail
+    cmpq  $0x123456e9, canary(%rip)
+    jne   .Lfail
+
     # === Function 1: f1(a, b) = (a + b) * 3 ===
     movq  $4096, %rdi
     call  jit_create

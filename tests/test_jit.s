@@ -5,6 +5,8 @@
 
 .include "asmr-reuse/gas-macros/gas_ascii_len.inc"
 .include "jit.inc"
+.include "asmr-reuse/std/std_write.inc"
+.include "asmr-reuse/std/std_exit.inc"
 
 .section .rodata
 gas_ascii_len msg_ok, "✓ jit test passed: emitted & executed arithmetic f1(a,b)=(a+b)*3 and branching f2(a,b)=max(a,b) under W^X\n"
@@ -217,21 +219,9 @@ _start:
     movq  %r12, %rdi
     call  jit_destroy
 
-    movq  $1, %rax
-    movq  $1, %rdi
-    leaq  msg_ok(%rip), %rsi
-    movq  $msg_ok_len, %rdx
-    syscall
-    movq  $60, %rax
-    xorq  %rdi, %rdi
-    syscall
+    std_write $1, msg_ok, $msg_ok_len
+    std_exit $0
 
 .Lfail:
-    movq  $1, %rax
-    movq  $2, %rdi
-    leaq  msg_fail(%rip), %rsi
-    movq  $msg_fail_len, %rdx
-    syscall
-    movq  $60, %rax
-    movq  $1, %rdi
-    syscall
+    std_write $2, msg_fail, $msg_fail_len
+    std_exit $1

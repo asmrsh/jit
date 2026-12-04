@@ -126,13 +126,17 @@ jit_pos:
     movq  %rax, 8(%rdi)
 .endm
 
-# Emit one register instruction. On failure, leave -1 for the caller's ret.
-.macro emit_rex_result opcode, modrm
-    emit_rex \opcode, \modrm, 9f
-    xorq  %rax, %rax
+# Return on success, or set -1 and fall through to the caller's ret.
+.macro emit_result
     ret
 9:
     movq  $-1, %rax
+.endm
+
+.macro emit_rex_result opcode, modrm
+    emit_rex \opcode, \modrm, 9f
+    xorq  %rax, %rax
+    emit_result
 .endm
 
 .gas_comdat jit_emit_u8
@@ -140,9 +144,7 @@ jit_pos:
 jit_emit_u8:
     emit_byte %sil, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 .gas_comdat jit_emit_u32
@@ -150,9 +152,7 @@ jit_emit_u8:
 jit_emit_u32:
     emit_word 4, movl, %esi, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 .gas_comdat jit_emit_u64
@@ -160,9 +160,7 @@ jit_emit_u32:
 jit_emit_u64:
     emit_word 8, movq, %rsi, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 .gas_comdat jit_emit_bytes
@@ -233,9 +231,7 @@ jit_mov_rax_imm64:
 2:
     emit_word 8, movq, %rsi, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 .gas_comdat jit_imul_rax_rsi
@@ -245,9 +241,7 @@ jit_imul_rax_rsi:
 1:
     emit_byte $0xc6, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 .gas_comdat jit_imul_rax_imm32
@@ -257,9 +251,7 @@ jit_imul_rax_imm32:
 1:
     emit_word 4, movl, %esi, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 .macro emit_rel32_placeholder
@@ -336,9 +328,7 @@ jit_patch_here:
 jit_ret:
     emit_byte $0xc3, 9f
     xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_result
     ret
 
 # jit_call2(rdi=fn_ptr, rsi=arg1, rdx=arg2) -> rax

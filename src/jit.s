@@ -22,7 +22,7 @@
 .gas_comdat jit_create
 .globl jit_create
 jit_create:
-    pushq %rbx
+    gas_push rbx
     movq  %rdi, %rbx
     addq  $JIT_HDR_SIZE, %rbx
     cmpq  $4096, %rbx
@@ -43,11 +43,11 @@ jit_create:
     subq  $JIT_HDR_SIZE, %rdx
     movq  %rdx, 16(%rax)        # cap
     movq  %rbx, 24(%rax)        # mmap_size
-    popq  %rbx
+    gas_pop rbx
     ret
 .Ljc_fail:
     xorq  %rax, %rax
-    popq  %rbx
+    gas_pop rbx
     ret
 
 # ============================================================================
@@ -57,7 +57,7 @@ jit_create:
 .gas_comdat jit_finalize
 .globl jit_finalize
 jit_finalize:
-    pushq %r12
+    gas_push r12
     movq  %rdi, %r12
     movq  24(%r12), %rsi        # mmap_size
     movq  $JIT_PROT_RX, %rdx
@@ -65,11 +65,11 @@ jit_finalize:
     testq %rax, %rax
     js    .Ljf_fail
     movq  0(%r12), %rax         # code_base
-    popq  %r12
+    gas_pop r12
     ret
 .Ljf_fail:
     xorq  %rax, %rax
-    popq  %r12
+    gas_pop r12
     ret
 
 # ============================================================================

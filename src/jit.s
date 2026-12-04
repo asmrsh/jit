@@ -104,22 +104,23 @@ jit_pos:
     movq  %rcx, 8(%rdi)
 .endm
 
-.macro emit_word width, store, value, fail
+# Check capacity and load the code buffer for a multi-byte write.
+.macro emit_check_space width, fail
     movq  8(%rdi), %rcx
     leaq  \width(%rcx), %rax
     cmpq  16(%rdi), %rax
     ja    \fail
     movq  0(%rdi), %rdx
+.endm
+
+.macro emit_word width, store, value, fail
+    emit_check_space \width, \fail
     \store \value, (%rdx,%rcx,1)
     movq  %rax, 8(%rdi)
 .endm
 
 .macro emit_rex opcode, modrm, fail
-    movq  8(%rdi), %rcx
-    leaq  3(%rcx), %rax
-    cmpq  16(%rdi), %rax
-    ja    \fail
-    movq  0(%rdi), %rdx
+    emit_check_space 3, \fail
     movb  $0x48, 0(%rdx,%rcx,1)
     movb  $\opcode, 1(%rdx,%rcx,1)
     movb  $\modrm, 2(%rdx,%rcx,1)
@@ -133,34 +134,36 @@ jit_pos:
     movq  $-1, %rax
 .endm
 
-.macro emit_rex_result opcode, modrm
-    emit_rex \opcode, \modrm, 9f
+# Finish an emitter whose success value is zero.
+.macro emit_success
     xorq  %rax, %rax
     emit_result
 .endm
 
+.macro emit_rex_result opcode, modrm
+    emit_rex \opcode, \modrm, 9f
+    emit_success
+.endm
+
 .gas_comdat jit_emit_u8
 .globl jit_emit_u8
-jit_emit_u8:
+jit_emit_u8: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
     emit_byte %sil, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 .gas_comdat jit_emit_u32
 .globl jit_emit_u32
-jit_emit_u32:
+jit_emit_u32: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
     emit_word 4, movl, %esi, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 .gas_comdat jit_emit_u64
 .globl jit_emit_u64
-jit_emit_u64:
+jit_emit_u64: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
     emit_word 8, movq, %rsi, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 .gas_comdat jit_emit_bytes
@@ -192,31 +195,31 @@ jit_emit_bytes:
 # Fixed-width instructions expand into independent objects.
 .gas_comdat jit_mov_rax_rdi
 .globl jit_mov_rax_rdi
-jit_mov_rax_rdi:
+jit_mov_rax_rdi: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_rex_result 0x89, 0xf8
     ret
 
 .gas_comdat jit_mov_rax_rsi
 .globl jit_mov_rax_rsi
-jit_mov_rax_rsi:
+jit_mov_rax_rsi: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_rex_result 0x89, 0xf0
     ret
 
 .gas_comdat jit_add_rax_rsi
 .globl jit_add_rax_rsi
-jit_add_rax_rsi:
+jit_add_rax_rsi: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_rex_result 0x01, 0xf0
     ret
 
 .gas_comdat jit_sub_rax_rsi
 .globl jit_sub_rax_rsi
-jit_sub_rax_rsi:
+jit_sub_rax_rsi: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_rex_result 0x29, 0xf0
     ret
 
 .gas_comdat jit_cmp_rdi_rsi
 .globl jit_cmp_rdi_rsi
-jit_cmp_rdi_rsi:
+jit_cmp_rdi_rsi: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_rex_result 0x39, 0xf7
     ret
 
@@ -224,82 +227,71 @@ jit_cmp_rdi_rsi:
 # can succeed or fail independently, preserving the existing partial writes.
 .gas_comdat jit_mov_rax_imm64
 .globl jit_mov_rax_imm64
-jit_mov_rax_imm64:
+jit_mov_rax_imm64: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
     emit_byte $0x48, 1f
 1:
     emit_byte $0xb8, 2f
 2:
     emit_word 8, movq, %rsi, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 .gas_comdat jit_imul_rax_rsi
 .globl jit_imul_rax_rsi
-jit_imul_rax_rsi:
+jit_imul_rax_rsi: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_rex 0x0f, 0xaf, 1f
 1:
     emit_byte $0xc6, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 .gas_comdat jit_imul_rax_imm32
 .globl jit_imul_rax_imm32
-jit_imul_rax_imm32:
+jit_imul_rax_imm32: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
     emit_rex 0x69, 0xc0, 1f
 1:
     emit_word 4, movl, %esi, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 .macro emit_rel32_placeholder
     movq  8(%rdi), %r8
     emit_word 4, movl, $0, 9f
     movq  %r8, %rax
+    emit_result
 .endm
 
 # jit_jmp_rel32(rdi=buf) -> rax = patch_offset of rel32 placeholder (or -1)
 .gas_comdat jit_jmp_rel32
 .globl jit_jmp_rel32
-jit_jmp_rel32:
+jit_jmp_rel32: # asmr-api: in: rdi | clobber: rax, rcx, rdx, r8 | ret: rax
     emit_byte $0xe9, 9f
     emit_rel32_placeholder
-    ret
-9:
-    movq  $-1, %rax
     ret
 
 # jit_call_rel32(rdi=buf) -> rax = patch_offset of rel32 placeholder (or -1)
 .gas_comdat jit_call_rel32
 .globl jit_call_rel32
-jit_call_rel32:
+jit_call_rel32: # asmr-api: in: rdi | clobber: rax, rcx, rdx, r8 | ret: rax
     emit_byte $0xe8, 9f
     emit_rel32_placeholder
-    ret
-9:
-    movq  $-1, %rax
     ret
 
 # jit_jcc_rel32(rdi=buf, rsi=cc) -> rax = patch_offset of rel32 placeholder (or -1)
 .gas_comdat jit_jcc_rel32
 .globl jit_jcc_rel32
-jit_jcc_rel32:
+jit_jcc_rel32: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx, rsi, r8 | ret: rax
     emit_byte $0x0f, 9f
     orb   $0x80, %sil
     emit_byte %sil, 9f
     emit_rel32_placeholder
-    ret
-9:
-    movq  $-1, %rax
     ret
 
 # jit_patch_rel32(rdi=buf, rsi=patch_off, rdx=target_off) -> rax = 0 ok
 
 .gas_comdat jit_patch_rel32
 .globl jit_patch_rel32
-jit_patch_rel32:
+jit_patch_rel32: # asmr-api: in: rdi, rsi, rdx | clobber: rax, rcx, r8 | ret: rax
     movq  8(%rdi), %rcx
     subq  $4, %rcx
     jb    9f
@@ -310,10 +302,7 @@ jit_patch_rel32:
     subq  %rcx, %rax            # rel32 = target_off - (patch_off + 4)
     movq  0(%rdi), %r8
     movl  %eax, (%r8,%rsi,1)
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_success
     ret
 
 # jit_patch_here(rdi=buf, rsi=patch_off) -> rax = 0 or -1
@@ -325,10 +314,9 @@ jit_patch_here:
 
 .gas_comdat jit_ret
 .globl jit_ret
-jit_ret:
+jit_ret: # asmr-api: in: rdi | clobber: rax, rcx, rdx | ret: rax
     emit_byte $0xc3, 9f
-    xorq  %rax, %rax
-    emit_result
+    emit_success
     ret
 
 # jit_call2(rdi=fn_ptr, rsi=arg1, rdx=arg2) -> rax

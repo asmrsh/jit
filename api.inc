@@ -10,20 +10,20 @@
 .extern jit_emit_u32                 # in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
 .extern jit_emit_u64                 # in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
 .extern jit_emit_bytes               # in: rdi, rsi, rdx | clobber: rax, rcx, r8 | ret: rax
-.extern jit_mov_rax_rdi              # in: none | clobber: rcx, rdx, rsi | ret: void
-.extern jit_mov_rax_rsi              # in: none | clobber: rcx, rdx, rsi | ret: void
-.extern jit_mov_rax_imm64            # in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
-.extern jit_add_rax_rsi              # in: none | clobber: rcx, rdx, rsi | ret: void
-.extern jit_sub_rax_rsi              # in: none | clobber: rcx, rdx, rsi | ret: void
-.extern jit_imul_rax_rsi             # in: rdi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
-.extern jit_imul_rax_imm32           # in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
-.extern jit_cmp_rdi_rsi              # in: none | clobber: rcx, rdx, rsi | ret: void
-.extern jit_jmp_rel32                # in: rdi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
+.extern jit_mov_rax_rdi              # in: rdi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_mov_rax_rsi              # in: rdi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_mov_rax_imm64            # in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_add_rax_rsi              # in: rdi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_sub_rax_rsi              # in: rdi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_imul_rax_rsi             # in: rdi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_imul_rax_imm32           # in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_cmp_rdi_rsi              # in: rdi | clobber: rax, rcx, rdx | ret: rax
+.extern jit_jmp_rel32                # in: rdi | clobber: rax, rcx, rdx, r8 | ret: rax
 .extern jit_call_rel32               # in: rdi | clobber: rax, rcx, rdx, r8 | ret: rax
-.extern jit_jcc_rel32                # in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
+.extern jit_jcc_rel32                # in: rdi, rsi | clobber: rax, rcx, rdx, rsi, r8 | ret: rax
 .extern jit_patch_rel32              # in: rdi, rsi, rdx | clobber: rax, rcx, r8 | ret: rax
 .extern jit_patch_here               # in: rdi, rsi | clobber: rax, rcx, rdx, r8 | ret: rax
-.extern jit_ret                      # in: none | clobber: rsi | ret: void
+.extern jit_ret                      # in: rdi | clobber: rax, rcx, rdx | ret: rax
 .extern jit_call2                    # in: rdi, rsi, rdx | clobber: rax, rsi, rdi | ret: rax
 
 .endif

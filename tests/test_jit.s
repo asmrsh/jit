@@ -32,6 +32,27 @@ canary:
     jnz   .Lfail
 .endm
 
+.macro new_buffer
+    movq  $4096, %rdi
+    call  jit_create
+    testq %rax, %rax
+    jz    .Lfail
+    movq  %rax, %r12
+.endm
+
+.macro buffer_call function
+    movq  %r12, %rdi
+    call  \function
+.endm
+
+.macro expect_call2 left, right, expected
+    movq  %r13, %rdi
+    movq  $\left, %rsi
+    movq  $\right, %rdx
+    call  jit_call2
+    expect_eq $\expected
+.endm
+
 .globl _start
 _start:
     # A buffer with zero capacity rejects writes and out-of-range patches.
@@ -97,55 +118,33 @@ _start:
     expect_eq $0x12b8b848, canary(%rip)
 
     # === Function 1: f1(a, b) = (a + b) * 3 ===
-    movq  $4096, %rdi
-    call  jit_create
-    testq %rax, %rax
-    jz    .Lfail
-    movq  %rax, %r12
+    new_buffer
 
-    movq  %r12, %rdi
-    call  jit_mov_rax_rdi
-    movq  %r12, %rdi
-    call  jit_add_rax_rsi
+    buffer_call jit_mov_rax_rdi
+    buffer_call jit_add_rax_rsi
     movq  %r12, %rdi
     movq  $3, %rsi
     call  jit_imul_rax_imm32
-    movq  %r12, %rdi
-    call  jit_ret
+    buffer_call jit_ret
 
-    movq  %r12, %rdi
-    call  jit_finalize
+    buffer_call jit_finalize
     testq %rax, %rax
     jz    .Lfail
     movq  %rax, %r13            # fn1
 
     # f1(10, 4) == 42
-    movq  %r13, %rdi
-    movq  $10, %rsi
-    movq  $4, %rdx
-    call  jit_call2
-    expect_eq $42
+    expect_call2 10, 4, 42
 
     # f1(-5, 12) == 21
-    movq  %r13, %rdi
-    movq  $-5, %rsi
-    movq  $12, %rdx
-    call  jit_call2
-    expect_eq $21
+    expect_call2 -5, 12, 21
 
-    movq  %r12, %rdi
-    call  jit_destroy
+    buffer_call jit_destroy
     expect_success
 
     # === Function 2: f2(a, b) = max(a, b) ===
-    movq  $4096, %rdi
-    call  jit_create
-    testq %rax, %rax
-    jz    .Lfail
-    movq  %rax, %r12
+    new_buffer
 
-    movq  %r12, %rdi
-    call  jit_cmp_rdi_rsi
+    buffer_call jit_cmp_rdi_rsi
 
     movq  %r12, %rdi
     movq  $JIT_CC_GE, %rsi
@@ -153,10 +152,8 @@ _start:
     movq  %rax, %r14            # jge_patch -> Lret_a
 
     # else branch: return b (rsi)
-    movq  %r12, %rdi
-    call  jit_mov_rax_rsi
-    movq  %r12, %rdi
-    call  jit_jmp_rel32
+    buffer_call jit_mov_rax_rsi
+    buffer_call jit_jmp_rel32
     movq  %rax, %r15            # jmp_patch -> Ldone
 
     # Lret_a:
@@ -164,56 +161,35 @@ _start:
     movq  %r14, %rsi
     call  jit_patch_here
 
-    movq  %r12, %rdi
-    call  jit_mov_rax_rdi
+    buffer_call jit_mov_rax_rdi
 
     # Ldone:
     movq  %r12, %rdi
     movq  %r15, %rsi
     call  jit_patch_here
 
-    movq  %r12, %rdi
-    call  jit_ret
+    buffer_call jit_ret
 
-    movq  %r12, %rdi
-    call  jit_finalize
+    buffer_call jit_finalize
     testq %rax, %rax
     jz    .Lfail
     movq  %rax, %r13            # fn2
 
     # max(7, 99) == 99
-    movq  %r13, %rdi
-    movq  $7, %rsi
-    movq  $99, %rdx
-    call  jit_call2
-    expect_eq $99
+    expect_call2 7, 99, 99
 
     # max(123, 45) == 123
-    movq  %r13, %rdi
-    movq  $123, %rsi
-    movq  $45, %rdx
-    call  jit_call2
-    expect_eq $123
+    expect_call2 123, 45, 123
 
     # max(-10, -2) == -2
-    movq  %r13, %rdi
-    movq  $-10, %rsi
-    movq  $-2, %rdx
-    call  jit_call2
-    expect_eq $-2
+    expect_call2 -10, -2, -2
 
-    movq  %r12, %rdi
-    call  jit_destroy
+    buffer_call jit_destroy
     expect_success
 
     # A forward call returns through the emitted caller to report 42.
-    movq  $4096, %rdi
-    call  jit_create
-    testq %rax, %rax
-    jz    .Lfail
-    movq  %rax, %r12
-    movq  %r12, %rdi
-    call  jit_call_rel32
+    new_buffer
+    buffer_call jit_call_rel32
     expect_eq $1
     movq  %rax, %r14
     call  jit_ret
@@ -228,8 +204,7 @@ _start:
     jz    .Lfail
     call  *%rax
     expect_eq $42
-    movq  %r12, %rdi
-    call  jit_destroy
+    buffer_call jit_destroy
 
     std_write $1, msg_ok, $msg_ok_len
     std_exit $0

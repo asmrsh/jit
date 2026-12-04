@@ -7,11 +7,10 @@
 #   +16 : cap        (mmap_size - 64)
 #   +24 : mmap_size  (total page-aligned mmap length)
 
-.include "asmr-reuse/gas-macros/gas_enum.inc"
 .include "asmr-reuse/gas-macros/.gas_comdat.inc"
 .include "asmr-reuse/gas-macros/gas_mmap_rw.inc"
+.include "linux/syscall.inc"
 
-gas_enum JIT_SYS_, 10, MPROTECT, MUNMAP
 .equ JIT_PROT_RX,       5        # PROT_READ | PROT_EXEC
 .equ JIT_HDR_SIZE,      64
 
@@ -60,8 +59,7 @@ jit_finalize:
     movq  %rdi, %r12
     movq  24(%r12), %rsi        # mmap_size
     movq  $JIT_PROT_RX, %rdx
-    movq  $JIT_SYS_MPROTECT, %rax
-    syscall
+    linux_syscall0 $LINUX_MPROTECT
     testq %rax, %rax
     js    .Ljf_fail
     movq  0(%r12), %rax         # code_base
@@ -81,8 +79,7 @@ jit_destroy:
     testq %rdi, %rdi
     jz    .Ljd_ok
     movq  24(%rdi), %rsi        # mmap_size
-    movq  $JIT_SYS_MUNMAP, %rax
-    syscall
+    linux_syscall0 $LINUX_MUNMAP
     ret
 .Ljd_ok:
     xorq  %rax, %rax

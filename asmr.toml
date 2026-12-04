@@ -16,3 +16,6 @@ description = "Minimal runtime x86_64 machine-code emitter & W^X executable buff
 [reuse]
 constant_prefixes = ["JIT_"]
 bundle = true
+
+[reuse.includes]
+"linux/syscall.inc" = ["LINUX_MPROTECT", "LINUX_MUNMAP", "linux_syscall0"]

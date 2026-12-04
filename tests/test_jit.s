@@ -46,6 +46,32 @@ _start:
     cmpq  $0x123456e9, canary(%rip)
     jne   .Lfail
 
+    # With one byte left, imul's three-byte prefix fails but its last byte fits.
+    movq  $0, full_buffer+8(%rip)
+    movq  $0x12345678, canary(%rip)
+    leaq  full_buffer(%rip), %rdi
+    call  jit_imul_rax_rsi
+    testq %rax, %rax
+    jnz   .Lfail
+    cmpq  $1, full_buffer+8(%rip)
+    jne   .Lfail
+    cmpq  $0x123456c6, canary(%rip)
+    jne   .Lfail
+
+    # mov imm64 can emit both opcode bytes even when its immediate will not fit.
+    movq  $0, full_buffer+8(%rip)
+    movq  $2, full_buffer+16(%rip)
+    movq  $0x12345678, canary(%rip)
+    leaq  full_buffer(%rip), %rdi
+    movq  $1, %rsi
+    call  jit_mov_rax_imm64
+    cmpq  $-1, %rax
+    jne   .Lfail
+    cmpq  $2, full_buffer+8(%rip)
+    jne   .Lfail
+    cmpq  $0x1234b848, canary(%rip)
+    jne   .Lfail
+
     # === Function 1: f1(a, b) = (a + b) * 3 ===
     movq  $4096, %rdi
     call  jit_create

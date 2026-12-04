@@ -97,44 +97,42 @@ jit_pos:
     movq  8(%rdi), %rax
     ret
 
-.macro byte_end
+.macro emit_byte value, fail
     movq  8(%rdi), %rcx
     cmpq  16(%rdi), %rcx
-.endm
-
-.macro store_byte
+    jae   \fail
     movq  0(%rdi), %rdx
-    movb  %sil, (%rdx,%rcx,1)
+    movb  \value, (%rdx,%rcx,1)
     incq  %rcx
     movq  %rcx, 8(%rdi)
 .endm
 
-.macro word_end width
+.macro emit_word width, store, value, fail
     movq  8(%rdi), %rcx
     leaq  \width(%rcx), %rax
     cmpq  16(%rdi), %rax
-.endm
-
-.macro store_word store, value
+    ja    \fail
     movq  0(%rdi), %rdx
     \store \value, (%rdx,%rcx,1)
     movq  %rax, 8(%rdi)
 .endm
 
-.macro rex_bytes opcode, modrm
-    movq  $\opcode, %rdx
-    movq  $\modrm, %rcx
+.macro emit_rex opcode, modrm, fail
+    movq  8(%rdi), %rcx
+    leaq  3(%rcx), %rax
+    cmpq  16(%rdi), %rax
+    ja    \fail
+    movq  0(%rdi), %rdx
+    movb  $0x48, 0(%rdx,%rcx,1)
+    movb  $\opcode, 1(%rdx,%rcx,1)
+    movb  $\modrm, 2(%rdx,%rcx,1)
+    movq  %rax, 8(%rdi)
 .endm
 
-# ============================================================================
-# Low-level emitters: jit_emit_u8, jit_emit_u32, jit_emit_u64, jit_emit_bytes
-# ============================================================================
 .gas_comdat jit_emit_u8
 .globl jit_emit_u8
 jit_emit_u8:
-    byte_end
-    jae   9f
-    store_byte
+    emit_byte %sil, 9f
     xorq  %rax, %rax
     ret
 9:
@@ -144,9 +142,7 @@ jit_emit_u8:
 .gas_comdat jit_emit_u32
 .globl jit_emit_u32
 jit_emit_u32:
-    word_end 4
-    ja    9f
-    store_word movl, %esi
+    emit_word 4, movl, %esi, 9f
     xorq  %rax, %rax
     ret
 9:
@@ -156,9 +152,7 @@ jit_emit_u32:
 .gas_comdat jit_emit_u64
 .globl jit_emit_u64
 jit_emit_u64:
-    word_end 8
-    ja    9f
-    store_word movq, %rsi
+    emit_word 8, movq, %rsi, 9f
     xorq  %rax, %rax
     ret
 9:
@@ -191,198 +185,124 @@ jit_emit_bytes:
     movq  $-1, %rax
     ret
 
-.macro write_rex
-    movq  8(%rdi), %r8
-    leaq  3(%r8), %rax
-    cmpq  16(%rdi), %rax
-    ja    9f
-    movq  0(%rdi), %r9
-    movb  $0x48, 0(%r9,%r8,1)
-    movb  %dl, 1(%r9,%r8,1)
-    movb  %cl, 2(%r9,%r8,1)
-    movq  %rax, 8(%rdi)
-    xorq  %rax, %rax
-.endm
-
-# Fixed-width register instructions share one small emitter.
+# Fixed-width instructions expand into independent objects.
 .gas_comdat jit_mov_rax_rdi
-.Lrex_fixed:
-    write_rex
-    ret
-9:
-    movq  $-1, %rax
-    ret
-
 .globl jit_mov_rax_rdi
 jit_mov_rax_rdi:
-    rex_bytes 0x89, 0xf8
-    jmp   .Lrex_fixed
+    emit_rex 0x89, 0xf8, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
+    ret
 
+.gas_comdat jit_mov_rax_rsi
 .globl jit_mov_rax_rsi
 jit_mov_rax_rsi:
-    rex_bytes 0x89, 0xf0
-    jmp   .Lrex_fixed
+    emit_rex 0x89, 0xf0, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
+    ret
 
+.gas_comdat jit_add_rax_rsi
 .globl jit_add_rax_rsi
 jit_add_rax_rsi:
-    rex_bytes 0x01, 0xf0
-    jmp   .Lrex_fixed
+    emit_rex 0x01, 0xf0, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
+    ret
 
+.gas_comdat jit_sub_rax_rsi
 .globl jit_sub_rax_rsi
 jit_sub_rax_rsi:
-    rex_bytes 0x29, 0xf0
-    jmp   .Lrex_fixed
+    emit_rex 0x29, 0xf0, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
+    ret
 
+.gas_comdat jit_cmp_rdi_rsi
 .globl jit_cmp_rdi_rsi
 jit_cmp_rdi_rsi:
-    rex_bytes 0x39, 0xf7
-    jmp   .Lrex_fixed
-
-.macro write_local_word width, store, value
-    word_end \width
-    ja    9f
-    store_word \store, \value
+    emit_rex 0x39, 0xf7, 9f
     xorq  %rax, %rax
-.endm
+    ret
+9:
+    movq  $-1, %rax
+    ret
 
-# Multi-step instructions share local writers. This keeps their common
-# implementation in one download and preserves partial writes on overflow.
+# These instruction emitters return the final write status. Each earlier write
+# can succeed or fail independently, preserving the existing partial writes.
 .gas_comdat jit_mov_rax_imm64
-.Lrex_multi:
-    write_rex
-    ret
-9:
-    movq  $-1, %rax
-    ret
-
-.Lmulti_emit_u8:
-    byte_end
-    jae   9f
-    store_byte
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
-    ret
-
-.Lmulti_emit_u32:
-    write_local_word 4, movl, %esi
-    ret
-9:
-    movq  $-1, %rax
-    ret
-
-.Lmulti_emit_u64:
-    write_local_word 8, movq, %rsi
-    ret
-9:
-    movq  $-1, %rax
-    ret
-
 .globl jit_mov_rax_imm64
 jit_mov_rax_imm64:
-    pushq %r12
-    pushq %r13
-    movq  %rdi, %r12
-    movq  %rsi, %r13
-    movq  $0x48, %rsi
-    call  .Lmulti_emit_u8
-    movq  %r12, %rdi
-    movq  $0xb8, %rsi
-    call  .Lmulti_emit_u8
-    movq  %r12, %rdi
-    movq  %r13, %rsi
-    call  .Lmulti_emit_u64
-    popq  %r13
-    popq  %r12
+    emit_byte $0x48, 1f
+1:
+    emit_byte $0xb8, 2f
+2:
+    emit_word 8, movq, %rsi, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
     ret
 
+.gas_comdat jit_imul_rax_rsi
 .globl jit_imul_rax_rsi
 jit_imul_rax_rsi:
-    pushq %r12
-    movq  %rdi, %r12
-    rex_bytes 0x0f, 0xaf
-    call  .Lrex_multi
-    movq  %r12, %rdi
-    movq  $0xc6, %rsi
-    call  .Lmulti_emit_u8
-    popq  %r12
+    emit_rex 0x0f, 0xaf, 1f
+1:
+    emit_byte $0xc6, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
     ret
 
+.gas_comdat jit_imul_rax_imm32
 .globl jit_imul_rax_imm32
 jit_imul_rax_imm32:
-    pushq %r12
-    pushq %r13
-    movq  %rdi, %r12
-    movq  %rsi, %r13
-    rex_bytes 0x69, 0xc0
-    call  .Lrex_multi
-    movq  %r12, %rdi
-    movq  %r13, %rsi
-    call  .Lmulti_emit_u32
-    popq  %r13
-    popq  %r12
+    emit_rex 0x69, 0xc0, 1f
+1:
+    emit_word 4, movl, %esi, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
     ret
 
 # jit_jmp_rel32(rdi=buf) -> rax = patch_offset of rel32 placeholder (or -1)
+.gas_comdat jit_jmp_rel32
 .globl jit_jmp_rel32
 jit_jmp_rel32:
-    pushq %r12
-    pushq %r13
-    movq  %rdi, %r12
-    movq  $0xe9, %rsi
-    call  .Lmulti_emit_u8
-    testq %rax, %rax
-    js    .Ljj_err
-    movq  8(%r12), %r13         # patch_offset
-    movq  %r12, %rdi
-    xorq  %rsi, %rsi
-    call  .Lmulti_emit_u32
-    testq %rax, %rax
-    js    .Ljj_err
-    movq  %r13, %rax
-.Ljj_done:
-    popq  %r13
-    popq  %r12
+    emit_byte $0xe9, 9f
+    movq  8(%rdi), %r8
+    emit_word 4, movl, $0, 9f
+    movq  %r8, %rax
     ret
-.Ljj_err:
+9:
     movq  $-1, %rax
-    jmp   .Ljj_done
+    ret
 
 # jit_jcc_rel32(rdi=buf, rsi=cc) -> rax = patch_offset of rel32 placeholder (or -1)
-
+.gas_comdat jit_jcc_rel32
 .globl jit_jcc_rel32
 jit_jcc_rel32:
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    movq  %rdi, %r12
-    movq  %rsi, %r14
-    orq   $0x80, %r14
-    movq  $0x0f, %rsi
-    call  .Lmulti_emit_u8
-    testq %rax, %rax
-    js    .Ljcc_err
-    movq  %r12, %rdi
-    movq  %r14, %rsi
-    call  .Lmulti_emit_u8
-    testq %rax, %rax
-    js    .Ljcc_err
-    movq  8(%r12), %r13         # patch_offset
-    movq  %r12, %rdi
-    xorq  %rsi, %rsi
-    call  .Lmulti_emit_u32
-    testq %rax, %rax
-    js    .Ljcc_err
-    movq  %r13, %rax
-.Ljcc_done:
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    emit_byte $0x0f, 9f
+    orb   $0x80, %sil
+    emit_byte %sil, 9f
+    movq  8(%rdi), %r8
+    emit_word 4, movl, $0, 9f
+    movq  %r8, %rax
     ret
-.Ljcc_err:
+9:
     movq  $-1, %rax
-    jmp   .Ljcc_done
+    ret
 
 # jit_patch_rel32(rdi=buf, rsi=patch_off, rdx=target_off) -> rax = 0 ok
 
@@ -405,10 +325,7 @@ jit_patch_rel32:
 .gas_comdat jit_ret
 .globl jit_ret
 jit_ret:
-    movq  $0xc3, %rsi
-    byte_end
-    jae   9f
-    store_byte
+    emit_byte $0xc3, 9f
     xorq  %rax, %rax
     ret
 9:

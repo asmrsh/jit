@@ -74,6 +74,38 @@ _start:
     cmpq  $0x1234b848, canary(%rip)
     jne   .Lfail
 
+    # A wrapping count must fail before copying or moving the cursor.
+    leaq  full_buffer(%rip), %rdi
+    xorq  %rsi, %rsi
+    movq  $-1, %rdx
+    call  jit_emit_bytes
+    cmpq  $-1, %rax
+    jne   .Lfail
+    cmpq  $2, full_buffer+8(%rip)
+    jne   .Lfail
+    cmpq  $0x1234b848, canary(%rip)
+    jne   .Lfail
+
+    # Append one byte at the cursor and preserve the original arguments.
+    movq  $3, full_buffer+16(%rip)
+    leaq  canary+1(%rip), %rsi
+    movq  $1, %rdx
+    call  jit_emit_bytes
+    testq %rax, %rax
+    jnz   .Lfail
+    leaq  full_buffer(%rip), %rax
+    cmpq  %rax, %rdi
+    jne   .Lfail
+    leaq  canary+1(%rip), %rax
+    cmpq  %rax, %rsi
+    jne   .Lfail
+    cmpq  $1, %rdx
+    jne   .Lfail
+    cmpq  $3, full_buffer+8(%rip)
+    jne   .Lfail
+    cmpq  $0x12b8b848, canary(%rip)
+    jne   .Lfail
+
     # === Function 1: f1(a, b) = (a + b) * 3 ===
     movq  $4096, %rdi
     call  jit_create

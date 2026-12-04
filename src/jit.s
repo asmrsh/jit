@@ -9,6 +9,8 @@
 
 .include "asmr-reuse/gas-macros/.gas_comdat.inc"
 .include "asmr-reuse/gas-macros/gas_mmap_rw.inc"
+.include "asmr-reuse/gas-macros/gas_push.inc"
+.include "asmr-reuse/gas-macros/gas_pop.inc"
 .include "linux/syscall.inc"
 
 .equ JIT_PROT_RX,       5        # PROT_READ | PROT_EXEC
@@ -166,29 +168,20 @@ jit_emit_u64: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx | ret: rax
 
 .gas_comdat jit_emit_bytes
 .globl jit_emit_bytes
-jit_emit_bytes:
+jit_emit_bytes: # asmr-api: in: rdi, rsi, rdx | clobber: rax, rcx, r8 | ret: rax
     movq  8(%rdi), %rcx
-    leaq  (%rcx,%rdx,1), %rax
+    movq  %rcx, %rax
+    addq  %rdx, %rax
+    jc    9f
     cmpq  16(%rdi), %rax
     ja    9f
-    movq  0(%rdi), %r8
-    addq  %rcx, %r8
+    gas_push rdi, rsi, rdx
     movq  %rax, 8(%rdi)
-    xorq  %rcx, %rcx
-.Ljeb_loop:
-    cmpq  %rdx, %rcx
-    jae   .Ljeb_done
-    movzbl (%rsi,%rcx,1), %eax
-    movb  %al, (%r8,%rcx,1)
-    incq  %rcx
-    jmp   .Ljeb_loop
-.Ljeb_done:
-    xorq  %rax, %rax
-    ret
-
-9:
-    movq  $-1, %rax
-    ret
+    movq  0(%rdi), %r8
+    leaq  (%r8,%rcx,1), %rdi
+    call  mem_memcpy
+    gas_pop rdx, rsi, rdi
+    emit_success
 
 # Fixed-width instructions expand into independent objects.
 .gas_comdat jit_mov_rax_rdi

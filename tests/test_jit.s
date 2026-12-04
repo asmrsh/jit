@@ -140,22 +140,16 @@ _start:
 
     # Lret_a:
     movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
     movq  %r14, %rsi
-    call  jit_patch_rel32
+    call  jit_patch_here
 
     movq  %r12, %rdi
     call  jit_mov_rax_rdi
 
     # Ldone:
     movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
     movq  %r15, %rsi
-    call  jit_patch_rel32
+    call  jit_patch_here
 
     movq  %r12, %rdi
     call  jit_ret
@@ -194,6 +188,34 @@ _start:
     call  jit_destroy
     testq %rax, %rax
     jnz   .Lfail
+
+    # A forward call returns through the emitted caller to report 42.
+    movq  $4096, %rdi
+    call  jit_create
+    testq %rax, %rax
+    jz    .Lfail
+    movq  %rax, %r12
+    movq  %r12, %rdi
+    call  jit_call_rel32
+    cmpq  $1, %rax
+    jne   .Lfail
+    movq  %rax, %r14
+    call  jit_ret
+    movq  %r14, %rsi
+    call  jit_patch_here
+    testq %rax, %rax
+    jnz   .Lfail
+    movq  $42, %rsi
+    call  jit_mov_rax_imm64
+    call  jit_ret
+    call  jit_finalize
+    testq %rax, %rax
+    jz    .Lfail
+    call  *%rax
+    cmpq  $42, %rax
+    jne   .Lfail
+    movq  %r12, %rdi
+    call  jit_destroy
 
     movq  $1, %rax
     movq  $1, %rdi

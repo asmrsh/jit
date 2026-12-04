@@ -19,8 +19,10 @@
 .extern jit_imul_rax_imm32           # in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
 .extern jit_cmp_rdi_rsi              # in: none | clobber: rcx, rdx, rsi | ret: void
 .extern jit_jmp_rel32                # in: rdi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
+.extern jit_call_rel32               # in: rdi | clobber: rax, rcx, rdx, r8 | ret: rax
 .extern jit_jcc_rel32                # in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
 .extern jit_patch_rel32              # in: rdi, rsi, rdx | clobber: rax, rcx, r8 | ret: rax
+.extern jit_patch_here               # in: rdi, rsi | clobber: rax, rcx, rdx, r8 | ret: rax
 .extern jit_ret                      # in: none | clobber: rsi | ret: void
 .extern jit_call2                    # in: rdi, rsi, rdx | clobber: rax, rsi, rdi | ret: rax
 

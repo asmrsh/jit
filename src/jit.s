@@ -276,14 +276,29 @@ jit_imul_rax_imm32:
     movq  $-1, %rax
     ret
 
+.macro emit_rel32_placeholder
+    movq  8(%rdi), %r8
+    emit_word 4, movl, $0, 9f
+    movq  %r8, %rax
+.endm
+
 # jit_jmp_rel32(rdi=buf) -> rax = patch_offset of rel32 placeholder (or -1)
 .gas_comdat jit_jmp_rel32
 .globl jit_jmp_rel32
 jit_jmp_rel32:
     emit_byte $0xe9, 9f
-    movq  8(%rdi), %r8
-    emit_word 4, movl, $0, 9f
-    movq  %r8, %rax
+    emit_rel32_placeholder
+    ret
+9:
+    movq  $-1, %rax
+    ret
+
+# jit_call_rel32(rdi=buf) -> rax = patch_offset of rel32 placeholder (or -1)
+.gas_comdat jit_call_rel32
+.globl jit_call_rel32
+jit_call_rel32:
+    emit_byte $0xe8, 9f
+    emit_rel32_placeholder
     ret
 9:
     movq  $-1, %rax
@@ -296,9 +311,7 @@ jit_jcc_rel32:
     emit_byte $0x0f, 9f
     orb   $0x80, %sil
     emit_byte %sil, 9f
-    movq  8(%rdi), %r8
-    emit_word 4, movl, $0, 9f
-    movq  %r8, %rax
+    emit_rel32_placeholder
     ret
 9:
     movq  $-1, %rax
@@ -309,10 +322,13 @@ jit_jcc_rel32:
 .gas_comdat jit_patch_rel32
 .globl jit_patch_rel32
 jit_patch_rel32:
-    leaq  4(%rsi), %rcx
-    cmpq  8(%rdi), %rcx
+    movq  8(%rdi), %rcx
+    subq  $4, %rcx
+    jb    9f
+    cmpq  %rcx, %rsi
     ja    9f
     movq  %rdx, %rax
+    leaq  4(%rsi), %rcx
     subq  %rcx, %rax            # rel32 = target_off - (patch_off + 4)
     movq  0(%rdi), %r8
     movl  %eax, (%r8,%rsi,1)
@@ -321,6 +337,13 @@ jit_patch_rel32:
 9:
     movq  $-1, %rax
     ret
+
+# jit_patch_here(rdi=buf, rsi=patch_off) -> rax = 0 or -1
+.gas_comdat jit_patch_here
+.globl jit_patch_here
+jit_patch_here:
+    movq  8(%rdi), %rdx
+    jmp   jit_patch_rel32
 
 .gas_comdat jit_ret
 .globl jit_ret

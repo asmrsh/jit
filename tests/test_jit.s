@@ -66,7 +66,17 @@ _start:
     expect_eq $0, full_buffer+8(%rip)
     expect_eq $0x12345678, canary(%rip)
 
+    # The shared macro has the same partial-write behavior as scalar calls.
+    movq  $2, full_buffer+16(%rip)
+    leaq  full_buffer(%rip), %r12
+    jit_emit_u8s %r12, 0x48, 0xb8, 0xc3
+    expect_eq $-1
+    expect_eq $2, full_buffer+8(%rip)
+    expect_eq $0x1234b848, canary(%rip)
+
     # The branch prefix fits, but its displacement does not.
+    movq  $0, full_buffer+8(%rip)
+    movq  $0x12345678, canary(%rip)
     movq  $1, full_buffer+16(%rip)
     leaq  full_buffer(%rip), %rdi
     call  jit_jmp_rel32

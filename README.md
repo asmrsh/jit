@@ -15,6 +15,11 @@ Minimal runtime x86_64 machine-code emitter library for Linux in **100% pure GAS
 
 Import just the emitters you call with `asmr reuse add jit::jit_call_rel32 jit::jit_patch_here`.
 
+`jit_emit_u8s %r12, 0x48, 0x89, 0xf8` appends literal bytes through
+`jit_emit_u8`. Supply a buffer register that survives the calls. The macro
+preserves successful earlier writes and returns the final write status in
+`%rax`. The sparse macro needs only `jit_emit_u8`.
+
 ## Build & Test
 
 ```sh

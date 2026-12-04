@@ -10,6 +10,16 @@
 .equ JIT_CC_LE, 0x0e
 .equ JIT_CC_G,  0x0f
 
+# Append literal bytes in order. Use a buffer register that survives each call.
+# Returns the last jit_emit_u8 status in %rax, with earlier writes preserved.
+.macro jit_emit_u8s buffer, bytes:vararg
+    .irp byte, \bytes
+        movq  \buffer, %rdi
+        movq  $\byte, %rsi
+        call  jit_emit_u8
+    .endr
+.endm
+
 # External symbols (linked via build/libjit.a or .asmr/lib/libjit.a):
 #   jit_create(rdi=min_cap) -> rax = JitBuf* (RW mmap)
 #   jit_finalize(rdi=buf) -> rax = fn_ptr (mprotect -> RX, strict W^X)

@@ -3,7 +3,7 @@
 #   2) f2(a, b) = (a >= b ? a : b)   (conditional branch + jit_patch_rel32)
 # Finalizes each to RX (W^X), invokes via SysV ABI, verifies results, and destroys.
 
-.include "gas-macros/text.inc"
+.include "asmr-reuse/gas-macros/gas_ascii_len.inc"
 .include "jit.inc"
 
 .section .rodata

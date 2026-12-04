@@ -7,9 +7,9 @@
 #   +16 : cap        (mmap_size - 64)
 #   +24 : mmap_size  (total page-aligned mmap length)
 
-.include "gas-macros/equ.inc"
-.include "gas-macros/elf.inc"
-.include "gas-macros/mmap.inc"
+.include "asmr-reuse/gas-macros/gas_enum.inc"
+.include "asmr-reuse/gas-macros/.gas_comdat.inc"
+.include "asmr-reuse/gas-macros/gas_mmap_rw.inc"
 
 gas_enum JIT_SYS_, 10, MPROTECT, MUNMAP
 .equ JIT_PROT_RX,       5        # PROT_READ | PROT_EXEC
@@ -129,6 +129,15 @@ jit_pos:
     movq  %rax, 8(%rdi)
 .endm
 
+# Emit one register instruction. On failure, leave -1 for the caller's ret.
+.macro emit_rex_result opcode, modrm
+    emit_rex \opcode, \modrm, 9f
+    xorq  %rax, %rax
+    ret
+9:
+    movq  $-1, %rax
+.endm
+
 .gas_comdat jit_emit_u8
 .globl jit_emit_u8
 jit_emit_u8:
@@ -189,51 +198,31 @@ jit_emit_bytes:
 .gas_comdat jit_mov_rax_rdi
 .globl jit_mov_rax_rdi
 jit_mov_rax_rdi:
-    emit_rex 0x89, 0xf8, 9f
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_rex_result 0x89, 0xf8
     ret
 
 .gas_comdat jit_mov_rax_rsi
 .globl jit_mov_rax_rsi
 jit_mov_rax_rsi:
-    emit_rex 0x89, 0xf0, 9f
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_rex_result 0x89, 0xf0
     ret
 
 .gas_comdat jit_add_rax_rsi
 .globl jit_add_rax_rsi
 jit_add_rax_rsi:
-    emit_rex 0x01, 0xf0, 9f
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_rex_result 0x01, 0xf0
     ret
 
 .gas_comdat jit_sub_rax_rsi
 .globl jit_sub_rax_rsi
 jit_sub_rax_rsi:
-    emit_rex 0x29, 0xf0, 9f
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_rex_result 0x29, 0xf0
     ret
 
 .gas_comdat jit_cmp_rdi_rsi
 .globl jit_cmp_rdi_rsi
 jit_cmp_rdi_rsi:
-    emit_rex 0x39, 0xf7, 9f
-    xorq  %rax, %rax
-    ret
-9:
-    movq  $-1, %rax
+    emit_rex_result 0x39, 0xf7
     ret
 
 # These instruction emitters return the final write status. Each earlier write
